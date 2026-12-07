@@ -39,10 +39,16 @@ let normalize = try await NormalizeAnalyzer.analyze(url: url, options: Normalize
 // normalize.gain is a linear multiplier
 ```
 
+## Concurrency
+
+Swift 6 language mode with strict concurrency checking. Decoding is synchronous: the URL entry
+points, `async` ones included, block their thread for the whole decode, so call them from a task
+off the main actor. The `SequentialPCMSource` entry points suspend only to await the source between
+conversions. Cancellation is polled in the decode loop, from the calling task by default or from an
+`isCancelled` closure passed in, and throws `CancellationError`.
+
 ## Notes
 
-- Decoding is synchronous. The `async` entry points do not suspend, so call them from a task off
-  the main actor. Cancelling the task stops the decode.
 - Values outside the representable range are returned as `nil`.
 - Files shorter than 2.5 seconds are looped in memory so the integrated measurement is stable.
 - With no channel layout declared, WAV channel order is assumed.
