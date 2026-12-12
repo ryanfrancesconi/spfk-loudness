@@ -6,8 +6,9 @@
 
 Loudness measurement to the [EBU R128](https://tech.ebu.ch/docs/r/r128.pdf) standard for audio
 files: integrated loudness, loudness range, true peak, and maximum momentary and short-term
-loudness. Measurement uses the vendored [libebur128](https://github.com/jiixyj/libebur128) (MIT),
-with Core Audio decoding and oversampling, so any format Core Audio reads can be measured.
+loudness. Measurement, true peak included, uses the vendored
+[libebur128](https://github.com/jiixyj/libebur128) (MIT), with Core Audio decoding, so any format
+Core Audio reads can be measured.
 
 ## Features
 

@@ -18,7 +18,7 @@ final class LoudnessTests: TestCaseModel {
 
         #expect(loudness.loudnessIntegrated == -24.13)
         #expect(range == 1.43)
-        #expect(loudness.maxTruePeakLevel == -0.07)
+        #expect(loudness.maxTruePeakLevel == -0.06)
         #expect(loudness.maxMomentaryLoudness == -19.51)
         #expect(loudness.maxShortTermLoudness == -22.99)
     }
