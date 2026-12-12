@@ -1,11 +1,10 @@
 // Copyright Ryan Francesconi. All Rights Reserved. Revision History at https://github.com/ryanfrancesconi/spfk-loudness
 
-import Accelerate
 import AVFAudio
 import Foundation
 import SPFKBase
 
-/// Reads a ``SequentialPCMSource`` as interleaved Float32 frames.
+/// Reads a ``SequentialPCMSource`` as Float32 frames, one buffer per channel.
 ///
 /// The source is awaited in ``refill()``; ``read(into:frameCount:)`` serves what that fetched, and
 /// reports ``isStarved`` once it is spent. The source cannot seek, so a looped file is replayed
@@ -19,17 +18,18 @@ final class PCMSourceFrameReader: FrameReader {
     private let channelCount: Int
     private let retainsFrames: Bool
     private var chunk: AVAudioPCMBuffer?
-    private var fetched: [Float32] = []
-    private var fetchedOffset = 0
+    private var chunkFrames = 0
+    private var chunkOffset = 0
     private var reachedEnd = false
-    private var retained: [Float32] = []
+    /// Each channel's frames from the first pass, for a looped source.
+    private var retained: [[Float32]]
     private var replayPosition: Int?
 
     let lengthInFrames: Int64
     let channelLabels: [AudioChannelLabel]?
 
     var isStarved: Bool {
-        replayPosition == nil && !reachedEnd && fetchedOffset >= fetched.count
+        replayPosition == nil && !reachedEnd && chunkOffset >= chunkFrames
     }
 
     init(source: any SequentialPCMSource, retainsFramesForLooping: Bool) throws {
@@ -42,6 +42,7 @@ final class PCMSourceFrameReader: FrameReader {
         self.source = source
         channelCount = Int(format.channelCount)
         retainsFrames = retainsFramesForLooping
+        retained = Array(repeating: [], count: channelCount)
         lengthInFrames = max(0, source.totalFrameCount)
         channelLabels = format.channelLayout.flatMap { ChannelMap.labels(of: $0.layout) }
     }
@@ -51,40 +52,40 @@ final class PCMSourceFrameReader: FrameReader {
         let chunk = try chunkBuffer(capacity: Self.refillFrames)
         let frames = try await Int(source.readNextChunk(into: chunk, frameCount: Self.refillFrames))
 
+        chunkFrames = frames
+        chunkOffset = 0
+
         guard frames > 0 else {
             reachedEnd = true
             return
         }
 
-        fetched = [Float32](repeating: 0, count: frames * channelCount)
-        fetchedOffset = 0
-
-        try fetched.withUnsafeMutableBufferPointer { samples in
-            guard let base = samples.baseAddress else { return }
-            try interleave(chunk, frames: frames, into: base)
-        }
-
         if retainsFrames {
-            retained.append(contentsOf: fetched)
+            for channel in 0 ..< channelCount {
+                try copy(channel: channel, from: 0, frames: frames) { source in
+                    retained[channel].append(contentsOf: UnsafeBufferPointer(start: source, count: frames))
+                }
+            }
         }
     }
 
-    func read(into buffer: UnsafeMutablePointer<Float32>, frameCount: UInt32) throws -> UInt32 {
+    func read(into channels: [UnsafeMutablePointer<Float32>], frameCount: UInt32) throws -> UInt32 {
         if let replayPosition {
-            return replay(into: buffer, frameCount: frameCount, from: replayPosition)
+            return replay(into: channels, frameCount: frameCount, from: replayPosition)
         }
 
-        let samples = min(Int(frameCount) * channelCount, fetched.count - fetchedOffset)
+        let frames = min(Int(frameCount), chunkFrames - chunkOffset)
 
-        guard samples > 0 else { return 0 }
+        guard frames > 0 else { return 0 }
 
-        fetched.withUnsafeBufferPointer {
-            guard let base = $0.baseAddress else { return }
-            buffer.update(from: base + fetchedOffset, count: samples)
+        for channel in 0 ..< channelCount {
+            try copy(channel: channel, from: chunkOffset, frames: frames) { source in
+                channels[channel].update(from: source, count: frames)
+            }
         }
 
-        fetchedOffset += samples
-        return UInt32(samples / channelCount)
+        chunkOffset += frames
+        return UInt32(frames)
     }
 
     func rewind() throws {
@@ -95,18 +96,44 @@ final class PCMSourceFrameReader: FrameReader {
         replayPosition = 0
     }
 
-    private func replay(into buffer: UnsafeMutablePointer<Float32>, frameCount: UInt32, from position: Int) -> UInt32 {
-        let samples = min(Int(frameCount) * channelCount, retained.count - position)
+    private func replay(into channels: [UnsafeMutablePointer<Float32>], frameCount: UInt32, from position: Int) -> UInt32 {
+        let frames = min(Int(frameCount), (retained.first?.count ?? 0) - position)
 
-        guard samples > 0 else { return 0 }
+        guard frames > 0 else { return 0 }
 
-        retained.withUnsafeBufferPointer {
-            guard let base = $0.baseAddress else { return }
-            buffer.update(from: base + position, count: samples)
+        for channel in 0 ..< channelCount {
+            retained[channel].withUnsafeBufferPointer {
+                guard let base = $0.baseAddress else { return }
+                channels[channel].update(from: base + position, count: frames)
+            }
         }
 
-        replayPosition = position + samples
-        return UInt32(samples / channelCount)
+        replayPosition = position + frames
+        return UInt32(frames)
+    }
+
+    /// Hands `body` one channel's `frames` samples of the current chunk from `offset`, contiguous:
+    /// in place for a deinterleaved chunk, gathered for an interleaved one.
+    private func copy(channel: Int, from offset: Int, frames: Int, _ body: (UnsafePointer<Float32>) throws -> Void) throws {
+        guard let chunk, let data = chunk.floatChannelData else {
+            throw NSError(description: "A PCM source delivered no float channel data")
+        }
+
+        guard chunk.format.isInterleaved else {
+            try body(data[channel] + offset)
+            return
+        }
+
+        let gathered = UnsafeMutablePointer<Float32>.allocate(capacity: frames)
+        defer { gathered.deallocate() }
+
+        var source = data[0] + offset * channelCount + channel
+        for i in 0 ..< frames {
+            gathered[i] = source.pointee
+            source += channelCount
+        }
+
+        try body(gathered)
     }
 
     private func chunkBuffer(capacity: UInt32) throws -> AVAudioPCMBuffer {
@@ -120,20 +147,5 @@ final class PCMSourceFrameReader: FrameReader {
 
         chunk = buffer
         return buffer
-    }
-
-    private func interleave(_ chunk: AVAudioPCMBuffer, frames: Int, into buffer: UnsafeMutablePointer<Float32>) throws {
-        guard let channels = chunk.floatChannelData else {
-            throw NSError(description: "A PCM source delivered no float channel data")
-        }
-
-        if chunk.format.isInterleaved {
-            buffer.update(from: channels[0], count: frames * channelCount)
-            return
-        }
-
-        for channel in 0 ..< channelCount {
-            vDSP_mmov(channels[channel], buffer + channel, 1, vDSP_Length(frames), 1, vDSP_Length(channelCount))
-        }
     }
 }

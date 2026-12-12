@@ -59,7 +59,7 @@ public struct LoudnessMeasurement: Sendable {
     public let description: LoudnessDescription
     public let gatingBlocks: LoudnessGatingBlocks
 
-    /// Whether channels were weighted by the layout the source declares. When `false`, libebur128
-    /// assumed one from the channel count, which is right only for WAV order.
+    /// Whether channels were weighted by the layout the source declares. When `false`, one was
+    /// assumed from the channel count, which is right only for WAV order.
     public let usesDeclaredChannelLayout: Bool
 }

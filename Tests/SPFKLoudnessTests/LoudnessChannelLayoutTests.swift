@@ -60,7 +60,7 @@ final class LoudnessChannelLayoutTests: BinTestCase {
     }
 
     @Test func anUnweightedLabelLeavesTheDefault() {
-        #expect(ChannelMap.ebur128Channels(for: [kAudioChannelLabel_Ambisonic_W, kAudioChannelLabel_Ambisonic_X]) == nil)
-        #expect(ChannelMap.ebur128Channels(for: [kAudioChannelLabel_Left, kAudioChannelLabel_Right]) != nil)
+        #expect(ChannelMap.weights(for: [kAudioChannelLabel_Ambisonic_W, kAudioChannelLabel_Ambisonic_X]) == nil)
+        #expect(ChannelMap.weights(for: [kAudioChannelLabel_Left, kAudioChannelLabel_Right]) != nil)
     }
 }

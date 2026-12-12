@@ -24,15 +24,9 @@ let package = Package(
         .target(
             name: "SPFKLoudness",
             dependencies: [
-                .targetItem(name: "SPFKLoudnessC", condition: nil),
                 .product(name: "SPFKBase", package: "spfk-base"),
                 .product(name: "SPFKAudioBase", package: "spfk-audio-base"),
             ]
-        ),
-        .target(
-            name: "SPFKLoudnessC",
-            dependencies: [],
-            publicHeadersPath: "include"
         ),
         .executableTarget(
             name: "LoudnessBench",

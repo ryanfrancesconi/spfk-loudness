@@ -6,9 +6,9 @@
 
 Loudness measurement to the [EBU R128](https://tech.ebu.ch/docs/r/r128.pdf) standard for audio
 files: integrated loudness, loudness range, true peak, and maximum momentary and short-term
-loudness. Measurement, true peak included, uses the vendored
-[libebur128](https://github.com/jiixyj/libebur128) (MIT), with Core Audio decoding, so any format
-Core Audio reads can be measured.
+loudness. Measurement is pure Swift, a port of the parts of
+[libebur128](https://github.com/jiixyj/libebur128) (MIT) it needs, with Core Audio decoding, so any
+format Core Audio reads can be measured.
 
 ## Features
 
@@ -45,7 +45,7 @@ let normalize = try await NormalizeAnalyzer.analyze(url: url, options: Normalize
 Swift 6 language mode with strict concurrency checking. Decoding is synchronous: the URL entry
 points, `async` ones included, block their thread for the whole decode, so call them from a task
 off the main actor. The `SequentialPCMSource` entry points suspend only to await the source between
-conversions. Cancellation is polled in the decode loop, from the calling task by default or from an
+reads. Cancellation is polled in the decode loop, from the calling task by default or from an
 `isCancelled` closure passed in, and throws `CancellationError`.
 
 ## Notes
@@ -56,6 +56,8 @@ conversions. Cancellation is polled in the decode loop, from the calling task by
 - `NormalizeAnalyzer` throws when a file cannot be read. A silent file returns unity gain.
 - `LoudnessDescription` is declared in spfk-audio-base, so code that only stores or displays
   loudness does not need this package.
+- A benchmark executable times the meter on decoded audio and writes each file's results, so two
+  builds can be compared for speed and agreement. Build it in release.
 
 ## About
 

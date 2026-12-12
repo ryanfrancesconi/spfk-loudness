@@ -2,38 +2,47 @@
 
 import AudioToolbox
 import Foundation
-import SPFKLoudnessC
 
-/// libebur128 channel types for a declared channel layout, which libebur128 otherwise guesses from
-/// the channel count alone.
+/// BS.1770 channel weights for a declared channel layout, or by channel count when none is declared.
 enum ChannelMap {
-    /// One libebur128 channel type per channel, or `nil` when any label has no BS.1770 weighting
-    /// here - ambisonics among them - and the channel-count default stands.
+    static let surroundWeight = 1.41
+
+    /// One weight per channel, or `nil` when any label has no BS.1770 weighting here - ambisonics
+    /// among them - and the default by channel count stands.
     ///
     /// Rear surrounds are weighted as surrounds: WAV's 5.1 mask declares its surrounds as rear.
-    static func ebur128Channels(for labels: [AudioChannelLabel]) -> [Int32]? {
-        var channels: [Int32] = []
+    static func weights(for labels: [AudioChannelLabel]) -> [Double]? {
+        var weights: [Double] = []
 
         for label in labels {
             switch label {
-            case kAudioChannelLabel_Left, kAudioChannelLabel_LeftCenter:
-                channels.append(Int32(EBUR128_LEFT.rawValue))
-            case kAudioChannelLabel_Right, kAudioChannelLabel_RightCenter:
-                channels.append(Int32(EBUR128_RIGHT.rawValue))
-            case kAudioChannelLabel_Center, kAudioChannelLabel_Mono:
-                channels.append(Int32(EBUR128_CENTER.rawValue))
+            case kAudioChannelLabel_Left, kAudioChannelLabel_LeftCenter,
+                 kAudioChannelLabel_Right, kAudioChannelLabel_RightCenter,
+                 kAudioChannelLabel_Center, kAudioChannelLabel_Mono:
+                weights.append(1)
             case kAudioChannelLabel_LFEScreen, kAudioChannelLabel_LFE2:
-                channels.append(Int32(EBUR128_UNUSED.rawValue))
-            case kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_LeftSurroundDirect:
-                channels.append(Int32(EBUR128_LEFT_SURROUND.rawValue))
-            case kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundRight, kAudioChannelLabel_RightSurroundDirect:
-                channels.append(Int32(EBUR128_RIGHT_SURROUND.rawValue))
+                weights.append(0)
+            case kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_LeftSurroundDirect,
+                 kAudioChannelLabel_RightSurround, kAudioChannelLabel_RearSurroundRight, kAudioChannelLabel_RightSurroundDirect:
+                weights.append(surroundWeight)
             default:
                 return nil
             }
         }
 
-        return channels
+        return weights
+    }
+
+    /// libebur128's assumption for an undeclared layout: L R Ls Rs for four channels, L R C Ls Rs
+    /// for five, otherwise WAV order (L R C LFE Ls Rs) with anything past six left out.
+    static func defaultWeights(channelCount: Int) -> [Double] {
+        switch channelCount {
+        case 4: return [1, 1, surroundWeight, surroundWeight]
+        case 5: return [1, 1, 1, surroundWeight, surroundWeight]
+        default:
+            let wavOrder: [Double] = [1, 1, 1, 0, surroundWeight, surroundWeight]
+            return (0 ..< channelCount).map { $0 < wavOrder.count ? wavOrder[$0] : 0 }
+        }
     }
 
     /// The label of each channel `layout` declares, expanding a layout tag or bitmap. `nil` when

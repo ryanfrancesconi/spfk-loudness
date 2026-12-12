@@ -3,11 +3,12 @@
 import AudioToolbox
 import Foundation
 
-/// Reads a file's first audio track through `ExtAudioFile`, converted to interleaved Float32.
+/// Reads a file's first audio track through `ExtAudioFile`, converted to Float32, one buffer per channel.
 final class ExtAudioFileFrameReader: FrameReader {
     var isStarved: Bool { false }
 
     private let audioFileRef: ExtAudioFileRef
+    private let bufferList: UnsafeMutableAudioBufferListPointer
     let clientASBD: AudioStreamBasicDescription
     let lengthInFrames: Int64
     let channelLabels: [AudioChannelLabel]?
@@ -23,6 +24,7 @@ final class ExtAudioFileFrameReader: FrameReader {
         }
 
         self.audioFileRef = audioFileRef
+        bufferList = AudioBufferList.allocate(maximumBuffers: Int(clientASBD.mChannelsPerFrame))
 
         var length: Int64 = 0
         var size = UInt32(MemoryLayout<Int64>.size)
@@ -35,21 +37,17 @@ final class ExtAudioFileFrameReader: FrameReader {
 
     deinit {
         ExtAudioFileDispose(audioFileRef)
+        free(bufferList.unsafeMutablePointer)
     }
 
-    func read(into buffer: UnsafeMutablePointer<Float32>, frameCount: UInt32) throws -> UInt32 {
+    func read(into channels: [UnsafeMutablePointer<Float32>], frameCount: UInt32) throws -> UInt32 {
         var frames = frameCount
 
-        var bufferList = AudioBufferList(
-            mNumberBuffers: 1,
-            mBuffers: AudioBuffer(
-                mNumberChannels: clientASBD.mChannelsPerFrame,
-                mDataByteSize: frameCount * clientASBD.mBytesPerFrame,
-                mData: buffer
-            )
-        )
+        for (index, channel) in channels.enumerated() {
+            bufferList[index] = AudioBuffer(mNumberChannels: 1, mDataByteSize: frameCount * 4, mData: channel)
+        }
 
-        let err = ExtAudioFileRead(audioFileRef, &frames, &bufferList)
+        let err = ExtAudioFileRead(audioFileRef, &frames, bufferList.unsafeMutablePointer)
         guard err == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(err)) }
 
         return frames
@@ -76,7 +74,7 @@ extension ExtAudioFileFrameReader {
         return audioFileRef
     }
 
-    /// Reads the file's native format and sets the client format to Float32 interleaved PCM.
+    /// Reads the file's native format and sets the client format to non-interleaved Float32 PCM.
     fileprivate static func configureClientFormat(for audioFileRef: ExtAudioFileRef) throws -> AudioStreamBasicDescription {
         var inFileASBD = AudioStreamBasicDescription()
         var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -93,11 +91,11 @@ extension ExtAudioFileFrameReader {
         clientASBD.mChannelsPerFrame = inFileASBD.mChannelsPerFrame
         clientASBD.mSampleRate = inFileASBD.mSampleRate
         clientASBD.mFormatID = kAudioFormatLinearPCM
-        clientASBD.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
+        clientASBD.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved
         clientASBD.mBitsPerChannel = 32
         clientASBD.mFramesPerPacket = 1
-        clientASBD.mBytesPerFrame = 4 * clientASBD.mChannelsPerFrame
-        clientASBD.mBytesPerPacket = clientASBD.mBytesPerFrame
+        clientASBD.mBytesPerFrame = 4
+        clientASBD.mBytesPerPacket = 4
         propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
 
         err = ExtAudioFileSetProperty(
