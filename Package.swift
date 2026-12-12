@@ -12,6 +12,8 @@ let package = Package(
             name: "SPFKLoudness",
             targets: ["SPFKLoudness"]
         ),
+        // Times the meter on decoded audio -- see Sources/LoudnessBench. Build in release.
+        .executable(name: "spfk-loudness-bench", targets: ["LoudnessBench"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ryanfrancesconi/spfk-base", from: "1.7.0"),
@@ -31,6 +33,15 @@ let package = Package(
             name: "SPFKLoudnessC",
             dependencies: [],
             publicHeadersPath: "include"
+        ),
+        .executableTarget(
+            name: "LoudnessBench",
+            dependencies: [
+                "SPFKLoudness",
+                .product(name: "SPFKBase", package: "spfk-base"),
+                .product(name: "SPFKAudioBase", package: "spfk-audio-base"),
+                .product(name: "SPFKBench", package: "spfk-testing"),
+            ]
         ),
         .testTarget(
             name: "SPFKLoudnessTests",
