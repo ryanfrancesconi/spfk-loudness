@@ -1,6 +1,7 @@
 // Copyright Ryan Francesconi. All Rights Reserved. Revision History at https://github.com/ryanfrancesconi/spfk-loudness
 
 import AudioToolbox
+import CoreAudio
 import Foundation
 
 /// Reads a file's first audio track through `ExtAudioFile`, converted to Float32, one buffer per channel.
