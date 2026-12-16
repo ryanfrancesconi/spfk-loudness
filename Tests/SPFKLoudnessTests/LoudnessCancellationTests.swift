@@ -18,7 +18,7 @@ final class LoudnessCancellationTests: TestCaseModel {
         // Looping the fixture guarantees several decode iterations whatever its own length,
         // so firing on the third poll proves the check runs per iteration rather than once.
         let minimumDuration = try AVAudioFile(forReading: url).duration * 4
-        let counter = CallCounter()
+        let counter = Locked(0)
 
         #expect(throws: CancellationError.self) {
             try LoudnessAnalyzer.analyze(
@@ -61,22 +61,3 @@ final class LoudnessCancellationTests: TestCaseModel {
     }
 }
 
-/// Counts how many times the cancellation predicate has been consulted, so a test can fire it
-/// after a chosen number of iterations rather than immediately.
-private final class CallCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var value: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return count
-    }
-
-    func increment() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        count += 1
-        return count
-    }
-}
