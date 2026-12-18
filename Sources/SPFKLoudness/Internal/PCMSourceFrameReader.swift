@@ -2,6 +2,7 @@
 
 import AVFAudio
 import Foundation
+import SPFKAudioBase
 import SPFKBase
 
 /// Reads a ``SequentialPCMSource`` as Float32 frames, one buffer per channel.
