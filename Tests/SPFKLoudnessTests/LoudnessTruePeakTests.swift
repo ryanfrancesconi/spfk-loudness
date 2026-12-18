@@ -4,6 +4,7 @@ import Accelerate
 import AVFAudio
 import Foundation
 import SPFKBase
+import SPFKBaseTesting
 import Testing
 
 @testable import SPFKLoudness

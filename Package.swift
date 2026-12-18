@@ -42,6 +42,7 @@ let package = Package(
             dependencies: [
                 .targetItem(name: "SPFKLoudness", condition: nil),
                 .product(name: "SPFKTesting", package: "spfk-testing"),
+                .product(name: "SPFKBaseTesting", package: "spfk-base"),
             ]
         ),
     ]
